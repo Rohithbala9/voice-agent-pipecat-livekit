@@ -7,8 +7,7 @@ speech-to-speech version, to compare how long a caller waits for a reply.
 
 ## Result
 
-**No setup reaches 500 ms.** Wait from the caller's last word to the agent's first
-word, on a US server with the same 20 US-accent clips, one run each (22 Dec 2026):
+Wait from the caller's last word to the agent's first word, on a US server with the same 20 US-accent clips, one run each (22 Dec 2026):
 
 | Setup | Median | Slowest 5% | Callers cut off |
 |---|---|---|---|
