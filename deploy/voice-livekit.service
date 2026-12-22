@@ -1,0 +1,16 @@
+[Unit]
+Description=Demo Air voice agent (LiveKit worker, joins LiveKit Cloud rooms)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=agent
+WorkingDirectory=/opt/voice-agent/livekit-agent
+# "start" is LiveKit's production mode. It connects out to LIVEKIT_URL, so no
+# port needs opening for it; callers reach it through LiveKit Cloud.
+ExecStart=/opt/voice-agent/livekit-agent/.venv/bin/python worker.py start
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

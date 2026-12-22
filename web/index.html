@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice agents</title>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.umd.js" integrity="sha384-g+JnYDMRw2v8aUuqGfwPsYxX6Zm+G0OyBebeLZJV60vNdvpbiNvrywpMOVpM5j0b" crossorigin="anonymous"></script>
+<style>
+:root { --bg:#f6f7f9; --card:#fff; --ink:#17202b; --soft:#5a6675; --line:#d8dee6; --go:#0b63ce; --stop:#b3261e; }
+@media (prefers-color-scheme: dark) { :root { --bg:#12161c; --card:#1b212a; --ink:#e8edf3; --soft:#9eabba; --line:#313b48; --go:#5b9dff; --stop:#ff8a80; } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, sans-serif }
+main { max-width:920px; margin:0 auto; padding:32px 16px 48px }
+h1 { font-size:26px; margin:0 0 4px } h2 { font-size:18px; margin:32px 0 8px }
+p { margin:0 0 12px } .soft { color:var(--soft); font-size:14px }
+fieldset { border:0; padding:0; margin:20px 0; display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)) }
+legend { padding:0; margin-bottom:8px; font-weight:600 }
+.agent { display:block; background:var(--card); border:2px solid var(--line); border-radius:10px; padding:14px; cursor:pointer }
+.agent:has(:checked) { border-color:var(--go) } .agent:has(:focus-visible) { outline:3px solid var(--go); outline-offset:2px }
+.agent:has(:disabled) { cursor:default; opacity:.65 } .agent:has(:checked:disabled) { opacity:1 }
+.agent b { margin-left:4px } .agent span { display:block; font-size:14px; color:var(--soft); margin-top:4px }
+.call { display:flex; flex-wrap:wrap; gap:16px 24px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px }
+button { font:inherit; font-weight:600; border-radius:8px; border:0; padding:11px 20px; cursor:pointer; background:var(--go); color:var(--card) }
+select { font:inherit; padding:8px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink) }
+button.stop { background:var(--stop) } button.plain { background:none; color:var(--go); padding:4px 0 } button:disabled { opacity:.6 }
+#status { flex:1; min-width:180px } meter { width:120px }
+.now { text-align:right } .now strong { display:block; font-size:30px; line-height:1.1; font-variant-numeric:tabular-nums }
+.scroll { overflow-x:auto } table { border-collapse:collapse; width:100%; background:var(--card) }
+th,td { text-align:left; padding:9px 12px; border:1px solid var(--line); font-variant-numeric:tabular-nums } th { font-size:14px }
+tr.test { cursor:pointer } tr.test .plain { font-weight:600; text-align:left } tr.reply td { background:var(--bg); font-size:14px } tr.reply td:first-child { padding-left:32px }
+.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:16px 0 20px }
+.tabs button { background:none; color:var(--soft); border-radius:0; border-bottom:3px solid transparent; padding:10px 14px } .tabs button[aria-selected=true] { color:var(--ink); border-color:var(--go) }
+tr.out td { color:var(--soft) } dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 16px; margin:0 0 12px } dt { font-weight:600 } dd { margin:0 }
+</style>
+<main>
+<h1>Voice agents</h1>
+<div class="tabs" role="tablist"><button role="tab" id="tabLive" aria-controls="live" aria-selected="true">Live calls</button><button role="tab" id="tabFixed" aria-controls="fixed" aria-selected="false" tabindex="-1">Server test</button></div>
+<section id="live" role="tabpanel" aria-labelledby="tabLive">
+<p>Pick a use case and an agent, then start a call. Use headphones, so the agent doesn’t hear itself.</p>
+<fieldset id="agents"><legend>Agent</legend>
+<label class="agent"><input type="radio" name="agent" value="pipecat" checked> <b>Pipecat</b><span>Deepgram Flux, the LLM you pick, Deepgram voice</span></label>
+<label class="agent"><input type="radio" name="agent" value="livekit"> <b>LiveKit</b><span>The same LLM and voice, with LiveKit’s own turn detector or Flux</span></label>
+<label class="agent"><input type="radio" name="agent" value="s2s"> <b>Speech-to-speech</b><span>One model hears and speaks: Gemini 3.8 Live</span></label>
+</fieldset>
+<p><label for="use"><b>Use case</b></label> <select id="use"></select><br><span id="useNote" class="soft"></span></p>
+<p><label for="llm"><b>LLM</b></label> <select id="llm"></select> <span id="llmNote" class="soft"></span></p>
+<p id="detectorRow" hidden><label for="detector"><b>Turn detection</b></label> <select id="detector"><option value="livekit">LiveKit’s detector</option><option value="flux">Deepgram Flux</option></select> <span id="detectorNote" class="soft"></span></p>
+<div class="call">
+<button id="go">Start call</button>
+<div id="status" role="status">Not in a call</div>
+<label class="soft">Your mic <meter id="mic" min="0" max="1" value="0"></meter></label>
+<div class="now"><strong id="last">–</strong><span id="lastNote" class="soft">last reply</span></div>
+</div>
+<p class="soft" style="margin-top:8px">Calls end after 3 minutes, and each agent takes 2 callers at once.</p>
+
+<p id="unsaved" role="alert" hidden>The server can’t be reached, so new times aren’t saved yet. Keep this page open and it will keep trying.</p>
+<h2>All tests so far</h2>
+<div class="scroll"><table><thead><tr><th>Use case</th><th>Agent</th><th>LLM</th><th>Tests</th><th>Replies timed</th><th>Agent cut in</th><th>Median wait</th><th>Fastest</th><th>Slowest</th></tr></thead><tbody id="results"></tbody></table></div>
+<p class="soft" style="margin-top:8px">The wait runs from your last sound to the agent’s first sound, so it includes your own internet connection. Slow replies are never left out. Replies that can’t be timed, and waits too short to be real, stay in the list below but aren’t in the median.</p>
+<p class="soft">“Agent cut in” means it started speaking while you’re still talking, or while you’ve only paused and carry on straight away. You interrupting the agent doesn’t count. Treat the number as a minimum: if you pause and carry on more than 0.4 seconds after the agent starts, it looks the same as interrupting, so it isn’t counted. Calls before this was added show “–”.</p>
+
+<h2>Each test</h2>
+<div class="scroll"><table><thead><tr><th>When</th><th>Use case</th><th>Agent</th><th>LLM</th><th>Replies timed</th><th>Agent cut in</th><th>Turn detection</th><th>LLM’s first word</th><th>Voice’s first audio</th><th>Total wait</th></tr></thead><tbody id="tests"></tbody></table></div>
+<p class="soft" style="margin-top:8px">One row per call, with the median of its replies. Open a call to see every reply in it. <button id="moreTests" class="plain" hidden>Show all tests</button></p>
+
+<p class="soft"><b>Turn detection:</b> from your last sound to the agent deciding you’ve finished.<br><b>LLM’s first word:</b> from sending the LLM your words to its first word back.<br><b>Voice’s first audio:</b> from sending the voice service the reply’s text to its first sound back.<br><b>Total wait:</b> from your last sound to the agent’s first sound in your browser.</p>
+<p class="soft">The LLM starts on an early guess, before turn detection finishes, so the steps overlap and don’t add up to the total. Speech-to-speech is one model, so it only has a total.</p>
+<p class="soft">Times are saved on the server and kept for everyone who opens this page. What you say isn’t saved.</p>
+</section>
+<section id="fixed" role="tabpanel" aria-labelledby="tabFixed" hidden>
+<p id="fixedAbout">Loading…</p>
+<div class="scroll"><table><thead><tr><th>Setup</th><th>Clips timed</th><th>Cut off</th><th>Turn detection</th><th>LLM’s first word</th><th>Voice’s first audio</th><th>Median wait</th><th>Fastest</th><th>Slowest</th></tr></thead><tbody id="fixedRows"></tbody></table></div>
+<p class="soft" style="margin-top:8px">Step times are medians. Open a setup to see every clip.</p>
+<div id="fixedNotes"></div>
+<h2>Settings used</h2>
+<dl id="fixedSettings"></dl>
+</section>
+</main>
+<audio id="out" autoplay></audio>
+<script>
+const $ = id => document.getElementById(id);
+const NAMES = { pipecat: "Pipecat", livekit: "LiveKit", s2s: "Speech-to-speech" };
+const LLMS = {
+  haiku: ["Claude Haiku 5.5", "The default"],
+  qwen: ["Qwen 3.8 27B on Groq", "Free tier: about 100 requests a day, and a reply can use two"],
+  "flash-lite": ["Gemini 3.5 Flash-Lite", ""],
+  "flash-3.8": ["Gemini 3.8 Flash", "Always thinks a little before it speaks"],
+  "gemini-live": ["Gemini 3.8 Live", "The only speech-to-speech model set up"],
+};
+const DETECTORS = {
+  livekit: "The default. In the server test it was faster, but cut off 1 of 20 callers",
+  flux: "The same as Pipecat. In the server test it was slower and cut off none of 20",
+};
+let settings = { early: undefined, uses: { airline: { name: "Demo Air booking line", you: "" } } };  // from the server
+// early: how sure Flux was before the LLM started. Results from before it was saved all used 0.5.
+const early = r => `, early start ${r.early ?? 0.5}`;
+const nameOf = r => r.agent === "s2s" ? NAMES.s2s : r.agent === "pipecat" ? "Pipecat" + early(r) : r.detector === "livekit" ? "LiveKit, own detector" : "LiveKit, Flux" + early(r);
+const useOf = r => settings.uses[r.use || "airline"]?.name || r.use;
+let call = null;     // { id, agent, llm, stop: [functions run when the call ends] }
+let replies = [];    // every reply ever measured, oldest first: { id, call, agent, llm, time, turn, llm_ms, voice, total }
+let current = null;  // the reply being spoken, if it was counted
+let pending = {};    // step times that arrived before the reply they belong to
+let allTests = false;
+const open = new Set();  // the calls opened in "Each test"
+
+const ms = v => v == null ? "–" : `${Math.round(v).toLocaleString()} ms`;
+const median = v => { const s = v.filter(x => x != null).sort((a, b) => a - b), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+const when = r => r.time ? new Date(r.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Before history";
+function row(cells) { const tr = document.createElement("tr"); for (const c of cells) tr.insertCell().textContent = c; return tr; }
+function groups(key) { const g = new Map(); for (const r of replies) { const k = key(r); g.has(k) ? g.get(k).push(r) : g.set(k, [r]); } return [...g.values()]; }
+const timed = g => g.filter(r => !wrong(r)), howMany = g => `${timed(g).length} of ${g.length}`;
+const cuts = g => { const t = g.filter(r => r.cut != null); return t.length ? `${t.filter(r => r.cut).length} of ${t.length}` : "–"; };
+function show() {
+  const order = Object.keys(NAMES), uses = Object.keys(settings.uses), none = n => [row(["No replies yet", ...Array(n).fill("–")])];
+  const sums = groups(r => useOf(r) + nameOf(r) + " " + r.llm).sort((a, b) => uses.indexOf(a[0].use || "airline") - uses.indexOf(b[0].use || "airline") || order.indexOf(a[0].agent) - order.indexOf(b[0].agent));
+  $("results").replaceChildren(...(sums.length ? sums.map(g => { const t = timed(g).map(r => r.total);
+    return row([useOf(g[0]), nameOf(g[0]), LLMS[g[0].llm][0], new Set(g.map(r => r.call)).size, howMany(g), cuts(g), ms(median(t)), ms(t.length ? Math.min(...t) : null), ms(t.length ? Math.max(...t) : null)]); }) : none(8)));
+  const tests = groups(r => r.call + r.agent).reverse();
+  const focused = document.activeElement?.dataset?.test;
+  $("tests").replaceChildren(...(tests.length ? tests.slice(0, allTests ? undefined : 15).flatMap(testRows) : none(9)));
+  if (focused) document.querySelector(`[data-test="${focused}"]`)?.focus();
+  $("moreTests").hidden = allTests || tests.length <= 15;
+}
+function testRows(g) {  // a call's row and, when it's open, its replies
+  const key = g[0].call + g[0].agent, isOpen = open.has(key);
+  const tr = row(["", useOf(g[0]), nameOf(g[0]), LLMS[g[0].llm][0], howMany(g), cuts(g), ...["turn", "llm_ms", "voice", "total"].map(k => ms(median(timed(g).map(r => r[k]))))]);
+  const button = document.createElement("button");
+  button.className = "plain"; button.dataset.test = key; button.setAttribute("aria-expanded", isOpen);
+  button.textContent = `${isOpen ? "▾" : "▸"} ${when(g[0])}`;
+  tr.cells[0].append(button); tr.className = "test";
+  tr.onclick = () => { isOpen ? open.delete(key) : open.add(key); show(); };
+  if (!isOpen) return [tr];
+  return [tr, ...g.map((r, i) => {
+    const reply = row([`Reply ${i + 1}${r.time ? ", " + new Date(r.time).toLocaleTimeString() : ""}`, "", "",
+      r.why ? "Not measured: " + WHY[r.why] : wrong(r) ? "Not counted: too short to be real" : "Timed",
+      r.cut == null ? "–" : r.cut ? "Yes" : "No", ms(r.turn), ms(r.llm_ms), ms(r.voice), ms(r.total)]);
+    reply.deleteCell(2); reply.deleteCell(1); reply.cells[0].colSpan = 4; reply.className = "reply"; return reply;
+  })];
+}
+// The server keeps every reply. A reply is sent when it's measured, and again when a late step time arrives.
+let unsent = new Map();
+async function save(...rows) {
+  for (const r of rows) unsent.set(r.id, r);
+  const sending = [...unsent.values()].slice(0, 200).map(r => ({ ...r }));
+  try {
+    const ok = (await fetch("/replies", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(sending) })).ok;
+    if (ok) for (const r of sending) if (JSON.stringify(unsent.get(r.id)) === JSON.stringify(r)) unsent.delete(r.id);
+    $("unsaved").hidden = ok; return ok;
+  } catch { $("unsaved").hidden = false; return false; }
+}
+async function load() {
+  try {
+    settings = await (await fetch("/settings")).json();
+    $("use").replaceChildren(...Object.entries(settings.uses).map(([k, u]) => new Option(u.name, k)));
+    if (!call) pickLLMs();
+    const saved = await (await fetch("/replies")).json(), known = new Set(saved.map(r => r.id));
+    replies = [...saved, ...replies.filter(r => !known.has(r.id))]; show();
+  } catch { $("unsaved").hidden = false; return; }
+  // Totals this browser collected before the server kept them. All of those calls used the default models.
+  let old = {}; try { old = JSON.parse(localStorage.waits || "{}"); } catch {}
+  const rows = Object.keys(NAMES).flatMap(agent => (old[agent] || []).map(total => (
+    { id: crypto.randomUUID(), call: "before-history", agent, llm: agent === "s2s" ? "gemini-live" : "haiku", time: 0, total })));
+  if (rows.length) { replies = [...rows, ...replies]; show(); if (await save(...rows)) { localStorage.waitsSaved = localStorage.waits; localStorage.removeItem("waits"); } }
+}
+// Pipecat reports a step as it happens. LiveKit reports LLM and voice once the reply has finished (late).
+function step(name, value, late) {
+  if (current && current[name] == null && (late || performance.now() - current.at < 700)) { current[name] = value; show(); save(current); }
+  else if (!late && (pending[name] == null || name === "llm_ms")) pending[name] = value;
+}
+// Finds the caller's last sound in a stretch of microphone levels, [time in ms, dB] every ~10 ms.
+// Speech is judged against the caller's own loudness, not a fixed level: within 16 dB of their
+// loudest 150 ms, above the room's noise, and lasting 60 ms or more. So hiss, clicks and a
+// microphone that turns itself up after the caller stops don't count as talking.
+function lastSpeech(levels, usual) {
+  if (levels.length < 20) return null;
+  const smooth = levels.map(([t], i) => { let e = 0, n = 0; for (let j = Math.max(0, i - 1); j <= Math.min(levels.length - 1, i + 1); j++) { e += 10 ** (levels[j][1] / 10); n++; } return [t, 10 * Math.log10(e / n + 1e-12)]; });
+  const sorted = smooth.map(x => x[1]).sort((x, y) => x - y);
+  const noise = sorted[Math.floor(sorted.length / 10)], voice = sorted[Math.max(0, sorted.length - 15)];
+  if (voice < noise + 10 || voice < -55 || (usual != null && voice < usual - 15)) return null;
+  const line = Math.max(voice - 16, noise + 6);
+  let end = null, from = null;
+  for (const [t, level] of smooth) {
+    if (level < line) from = null;
+    else { from ??= t; if (t - from >= 60) end = t; }
+  }
+  return end == null ? null : { end, voice, line };
+}
+const WHY = { talking: "you were still talking", quiet: "your mic was too quiet" };
+const wrong = r => r.total == null || r.total < 500 || (r.turn != null && (r.turn < 250 || r.total < r.turn));  // faster than any reply can be. A reply can follow turn over at once: its draft was ready
+function measure(until) {  // the caller's last sound since the agent last started speaking
+  const said = lastSpeech(call.levels.filter(([t]) => t > call.since && t <= until), call.voice);
+  if (said) call.voice = Math.max(call.voice ?? -99, said.voice);
+  return said;
+}
+// The agent decided the caller has finished. Step times from here on belong to the next reply.
+// measured: LiveKit's own figure, used only if this message arrives after the reply it belongs to.
+function turnOver(measured) {
+  if (!call?.levels) return;
+  const now = performance.now(), early = call.early; call.early = null;
+  if (early && now - early.at < 1500) {  // a fast reply overtook this message
+    if (measured !== true && measured < early.total) pending.turn = measured;
+    counted(early.at, early.total); return;
+  }
+  current = null; delete pending.voice; delete pending.turn;
+  call.over = { at: now, said: measure(now) };
+  if (call.over.said) pending.turn = now - call.over.said.end;
+}
+const status = text => $("status").textContent = text;
+
+// Every reply is saved, also the ones that can't be timed (total missing, and why).
+// cut: the agent cut in. Either the caller was speaking as the reply started, or they had only paused:
+// they carried on within 400 ms, too soon to be reacting to the agent. Speaking up later than that is
+// the caller interrupting, and doesn't count.
+function counted(at, total, why) {
+  const reply = { id: crypto.randomUUID(), call: call.id, agent: call.agent, llm: call.llm, use: call.use, ...(call.earlyStart != null && { early: call.earlyStart }), ...(call.detector && { detector: call.detector }), time: Date.now(),
+    ...(why ? { why } : { total }), cut: false, ...pending };
+  Object.defineProperty(reply, "at", { value: at });  // not saved
+  pending = {}; call.since = at; current = reply; replies.push(reply);
+  $("last").textContent = ms(total); $("lastNote").textContent = why ? "not measured: " + WHY[why] : "last reply";
+  show(); save(reply);
+  const mine = call;
+  setTimeout(() => {
+    const talking = mine.voice == null ? [] : mine.levels.filter(([, level]) => level > mine.voice - 16).map(([t]) => t);
+    const during = (from, to) => talking.filter(t => t > at + from && t <= at + to).length * 10;  // ms of speech
+    const speaking = during(-250, 0) >= 60 && during(0, 300) >= 60, carriedOn = during(0, 400) >= 60 && during(0, 1000) >= 300;
+    if (!speaking && !carriedOn) return;
+    reply.cut = true; show(); save(reply);
+  }, 1050);
+}
+function agentStarted(now) {
+  if (call.agent === "s2s" || !call.over) {
+    const said = measure(now), total = said && now - said.end;
+    if (call.agent !== "s2s") { if (said) call.early = { at: now, total }; return; }  // counts only if a turn over follows
+    if (said) counted(now, total, total < 250 ? "talking" : undefined);
+    call.since = now; return;
+  }
+  const { at, said } = call.over; call.over = null;
+  const after = said && call.levels.filter(([t, level]) => t > at && level > said.line).length;  // ~10 ms each
+  if (!said) counted(now, undefined, "quiet");
+  else if (at - said.end < 250 || after > 30) counted(now, undefined, "talking");
+  else counted(now, now - said.end);
+}
+// The same clock for every agent: listens to the microphone and the agent's audio.
+function stopwatch(agent, mic, remote) {
+  const ctx = new AudioContext(); ctx.resume();
+  const ear = stream => { const a = ctx.createAnalyser(); a.fftSize = 512; ctx.createMediaStreamSource(stream).connect(a);
+    const buf = new Float32Array(512); return () => { a.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x; return 10 * Math.log10(s / 512 + 1e-12); }; };
+  const hearMic = ear(call.timing || mic), hearAgent = ear(remote);
+  const mine = call; mine.levels = []; mine.since = performance.now(); let agentLast = 0;
+  const timer = setInterval(() => {
+    const now = performance.now(), m = hearMic(), a = hearAgent();
+    mine.levels.push([now, m]); if (mine.levels.length > 3000) mine.levels.shift();
+    $("mic").value = Math.max(0, Math.min(1, (m + 65) / 50));
+    if (a <= -50) return;
+    if (now - agentLast > 300) agentStarted(now);
+    agentLast = now;
+  }, 10);
+  call.stop.push(() => { clearInterval(timer); ctx.close(); $("mic").value = 0; });
+}
+function playing(agent, mic, remote) { $("out").srcObject = remote; $("out").play().catch(() => {}); stopwatch(agent, mic, remote); status(`In a call with ${NAMES[agent]}`); }
+
+async function startPipecat(agent, mic) {
+  const started = await fetch(`/${agent}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ transport: "webrtc", enableDefaultIceServers: true, body: { llm: call.llm, use: call.use } }) });
+  if (!started.ok) throw Error("the agent isn’t answering");
+  const { sessionId, iceConfig } = await started.json();
+  const pc = new RTCPeerConnection(iceConfig || {});
+  call.stop.push(() => pc.close());
+  const chat = pc.createDataChannel("chat", { ordered: true });
+  chat.onopen = () => {
+    const ping = setInterval(() => chat.readyState === "open" && chat.send("ping: " + Date.now()), 1000);
+    call?.stop.push(() => clearInterval(ping));
+    chat.send(JSON.stringify({ label: "rtvi-ai", type: "client-ready", id: crypto.randomUUID(), data: { version: "2.5.0", about: { library: "demo-air-page" } } }));
+  };
+  chat.onmessage = e => { let msg; try { msg = JSON.parse(e.data); } catch { return; }
+    if (msg.type === "error") status("The LLM or voice failed. Try another LLM.");
+    if (agent === "s2s") return;
+    if (msg.type === "user-stopped-speaking") turnOver();
+    if (msg.type !== "metrics") return;
+    for (const t of msg.data?.ttfb || []) if (t.value > 0) {
+      const name = /LLM/.test(t.processor) ? "llm_ms" : /TTS/.test(t.processor) ? "voice" : null;
+      if (name) step(name, t.value * 1000);
+    } };
+  pc.ontrack = e => { if (e.track.kind === "audio") playing(agent, mic, new MediaStream([e.track])); };
+  pc.onconnectionstatechange = () => { if (["failed", "closed", "disconnected"].includes(pc.connectionState)) end("The call ended"); };
+  chat.onclose = () => end("The call ended");
+  pc.addTransceiver(mic.getAudioTracks()[0], { direction: "sendrecv", streams: [mic] });
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise(done => { if (pc.iceGatheringState === "complete") return done(); pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && done(); setTimeout(done, 2000); });
+  const answer = await fetch(`/${agent}/sessions/${sessionId}/api/offer`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sdp: pc.localDescription.sdp, type: "offer" }) });
+  if (!answer.ok) throw Error("the agent didn’t take the call");
+  await pc.setRemoteDescription(await answer.json());
+}
+
+async function startLiveKit(agent, mic) {
+  const pass = await fetch(`/livekit-pass?llm=${call.llm}&detector=${call.detector}&use=${call.use}`, { method: "POST" });
+  if (!pass.ok) throw Error("no pass into a LiveKit room");
+  const { url, token } = await pass.json(), LK = LivekitClient, room = new LK.Room();
+  call.stop.push(() => room.disconnect());
+  room.on(LK.RoomEvent.TrackSubscribed, t => { if (t.kind === "audio") playing(agent, mic, new MediaStream([t.mediaStreamTrack])); });
+  room.on(LK.RoomEvent.Disconnected, () => end("The call ended"));
+  room.on(LK.RoomEvent.ParticipantDisconnected, () => end("The call ended"));
+  room.on(LK.RoomEvent.DataReceived, (data, _who, _kind, topic) => { if (topic !== "steps") return;
+    const m = JSON.parse(new TextDecoder().decode(data));
+    if (m.turn) turnOver(m.turn);
+    if (m.error) status("The LLM or voice failed. Try another LLM.");
+    if (m.llm) step("llm_ms", m.llm, true);
+    if (m.voice) step("voice", m.voice, true); });
+  await room.connect(url, token);
+  await room.localParticipant.publishTrack(mic.getAudioTracks()[0], { source: LK.Track.Source.Microphone });
+  const wait = setTimeout(() => call && !$("out").srcObject && end("No LiveKit agent joined. Both lines may be busy."), 15000);
+  call?.stop.push(() => clearTimeout(wait));
+}
+
+async function start() {
+  const agent = document.querySelector("[name=agent]:checked").value;
+  call = { id: crypto.randomUUID(), agent, llm: $("llm").value, detector: agent === "livekit" ? $("detector").value : undefined, use: $("use").value,
+    earlyStart: agent === "pipecat" || (agent === "livekit" && $("detector").value === "flux") ? settings.early : undefined, stop: [] }; current = null; const mine = call;
+  open.clear(); open.add(call.id + agent);  // the call you're in shows its replies as they come
+  $("agents").querySelectorAll("input").forEach(i => i.disabled = true); $("use").disabled = $("llm").disabled = $("detector").disabled = true;
+  $("go").textContent = "End call"; $("go").className = "stop"; $("last").textContent = "–"; pending = {};
+  try {
+    status("Waiting for your microphone");
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (call !== mine) return mic.getTracks().forEach(t => t.stop());
+    call.stop.push(() => mic.getTracks().forEach(t => t.stop()));
+    // A second copy of the microphone, only for timing, that doesn't turn itself up when the caller
+    // stops. Chromium browsers only: elsewhere a second copy can mute the first.
+    if (window.chrome) try {
+      const flat = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+      if (call !== mine) return flat.getTracks().forEach(t => t.stop());
+      call.timing = flat; call.stop.push(() => flat.getTracks().forEach(t => t.stop()));
+    } catch {}
+    status(`Connecting to ${NAMES[agent]}`);
+    await (agent === "livekit" ? startLiveKit : startPipecat)(agent, mic);
+  } catch (e) { if (call === mine) end(e.name === "NotAllowedError" ? "Allow the microphone, then start again" : `Couldn’t start: ${e.message}`); }
+}
+function end(text) {
+  if (!call) return;
+  const { stop } = call; call = null;
+  stop.reverse().forEach(f => { try { f(); } catch {} });
+  $("out").srcObject = null;
+  $("agents").querySelectorAll("input").forEach(i => i.disabled = false); pickLLMs();
+  $("go").textContent = "Start call"; $("go").className = ""; status(text);
+}
+$("go").onclick = () => call ? end("Not in a call") : start();
+// Speech-to-speech has one model; the other two share the same list.
+let picked = "haiku";
+function pickLLMs() {
+  $("use").disabled = false; $("useNote").textContent = settings.uses[$("use").value]?.you || "";
+  $("detectorRow").hidden = document.querySelector("[name=agent]:checked").value !== "livekit";
+  $("detector").disabled = false; $("detectorNote").textContent = DETECTORS[$("detector").value];
+  const s2s = document.querySelector("[name=agent]:checked").value === "s2s";
+  $("llm").replaceChildren(...Object.keys(LLMS).filter(k => (k === "gemini-live") === s2s).map(k => new Option(LLMS[k][0], k)));
+  if (!s2s) $("llm").value = picked;
+  $("llm").disabled = s2s; $("llmNote").textContent = LLMS[$("llm").value][1];
+}
+$("llm").onchange = () => { picked = $("llm").value; pickLLMs(); };
+$("use").onchange = $("detector").onchange = $("agents").onchange = pickLLMs;
+$("moreTests").onclick = () => { allTests = true; show(); };
+setInterval(() => unsent.size && save(), 5000);
+$("use").replaceChildren(new Option(settings.uses.airline.name, "airline")); pickLLMs(); show(); load();
+
+// "Server test": one finished run, saved in a file on the server. Live calls never change it.
+let fixed = null; const openFixed = new Set();
+function pickTab(name) {
+  for (const [tab, part] of [["tabLive", "live"], ["tabFixed", "fixed"]]) {
+    const on = part === name; $(tab).setAttribute("aria-selected", on); $(tab).tabIndex = on ? 0 : -1; $(part).hidden = !on;
+  }
+  history.replaceState(null, "", name === "fixed" ? "#server-test" : location.pathname);
+  if (name === "fixed" && !fixed) loadFixed();
+}
+$("tabLive").onclick = () => pickTab("live"); $("tabFixed").onclick = () => pickTab("fixed");
+document.querySelector(".tabs").onkeydown = e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const next = $("live").hidden ? "live" : "fixed"; pickTab(next); $(next === "live" ? "tabLive" : "tabFixed").focus(); } };
+async function loadFixed() {
+  try { const got = await fetch("/server-test"); if (!got.ok) throw 0; fixed = await got.json(); }
+  catch { $("fixedAbout").textContent = "The results couldn’t be loaded. Open this tab again to retry."; return; }
+  $("fixedAbout").textContent = fixed.about;
+  $("fixedNotes").replaceChildren(...fixed.notes.map(t => { const p = document.createElement("p"); p.className = "soft"; p.textContent = t; return p; }));
+  $("fixedSettings").replaceChildren(...fixed.settings.flatMap(([k, v]) => { const a = document.createElement("dt"), b = document.createElement("dd"); a.textContent = k; b.textContent = v; return [a, b]; }));
+  showFixed();
+}
+function showFixed() {
+  const focused = document.activeElement?.dataset?.setup;
+  $("fixedRows").replaceChildren(...fixed.setups.flatMap(({ name, clips }) => {
+    const ok = clips.filter(c => !c.out), mid = k => ms(median(ok.map(c => c[k]))), waits = ok.map(c => c.total), isOpen = openFixed.has(name);
+    const tr = row(["", `${ok.length} of ${clips.length}`, `${clips.filter(c => c.cut).length}`, mid("turn"), mid("llm"), mid("voice"), mid("total"), ms(waits.length ? Math.min(...waits) : null), ms(waits.length ? Math.max(...waits) : null)]);
+    const button = document.createElement("button"); button.className = "plain"; button.dataset.setup = name; button.setAttribute("aria-expanded", isOpen); button.textContent = `${isOpen ? "▾" : "▸"} ${name}`;
+    tr.cells[0].append(button); tr.className = "test"; tr.onclick = () => { isOpen ? openFixed.delete(name) : openFixed.add(name); showFixed(); };
+    if (!isOpen) return [tr];
+    return [tr, ...clips.map(c => { const one = row([`Clip ${c.clip}: “${fixed.said[c.clip]}”`, c.out ? "Not counted: " + c.out : "Timed", c.cut ? "Yes" : c.cut === null ? "–" : "No", ms(c.turn), ms(c.llm), ms(c.voice), ms(c.total)]);
+      one.cells[6].colSpan = 3; one.className = c.out ? "reply out" : "reply"; return one; })];
+  }));
+  if (focused) document.querySelector(`[data-setup="${focused}"]`)?.focus();
+}
+if (location.hash === "#server-test") pickTab("fixed");
+</script>
+</html>

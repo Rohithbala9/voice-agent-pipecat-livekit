@@ -1,0 +1,44 @@
+{
+ "about": "One fixed run from 22 December 2026: the same 20 recorded US callers on every setup, run on our US server. There’s no browser or home internet in these times, so live calls take longer.",
+ "notes": [
+  "The wait runs from the caller’s last word to the agent’s first word, both read off the call recording. Turn detection can be negative: the agent decided just before the last word ended.",
+  "The LLM starts before turn detection finishes, so the steps overlap and don’t add up to the wait. Speech-to-speech is one model, so it only has a total.",
+  "Cut off counts the agent making any sound while the caller is still talking. That clip isn’t in the medians. Every other clip is, however slow.",
+  "This is one run of 20 short read-aloud sentences, about everyday topics rather than flights or property damage. Differences under about 100 ms could be chance.",
+  "These waits look longer than our earlier server tests because the clock is stricter. The old one counted clicks and noise after the last word as the caller still talking, and a faint breath as the agent’s first word."
+ ],
+ "settings": [
+  [
+   "Use case",
+   "Demo Air booking line"
+  ],
+  [
+   "Flux (Pipecat, and LiveKit with Flux)",
+   "Early start 0.3, turn over 0.7, timeout 5,000 ms"
+  ],
+  [
+   "LiveKit’s own detector",
+   "Version 1, with Nova-3 speech-to-text and a 550 ms silence check"
+  ],
+  [
+   "LiveKit extra delay",
+   "0 ms"
+  ],
+  [
+   "LLM",
+   "Low effort with thinking off for Haiku, reasoning off for Qwen, up to 1,024 tokens a reply"
+  ],
+  [
+   "Voice",
+   "Deepgram Aura-2 Helena, silence before the first word trimmed to 50 ms"
+  ],
+  [
+   "Speech-to-speech",
+   "Gemini 3.8 Live, voice Charon, Google’s default turn detection"
+  ],
+  [
+   "Load",
+   "Two calls of 10 clips per setup, up to four calls at once on the server"
+  ]
+ ]
+}

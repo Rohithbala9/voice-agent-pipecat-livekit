@@ -1,0 +1,11 @@
+# Keys
+.env
+# Python
+.venv/
+__pycache__/
+# Your voice recordings stay on your Mac
+clips/me_*.wav
+out/
+!tests/out/
+# Downloaded test clips: other people's recordings, see clips/samples/samples.json
+clips/samples/

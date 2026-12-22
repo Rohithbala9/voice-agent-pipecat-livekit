@@ -1,0 +1,20 @@
+# HTTPS for the VM's sslip.io name (Caddy gets and renews the certificate). One
+# page with all three agents, and the paths it calls. No password: anyone with the
+# link can call, so the agents' own limits (3 minutes, 2 calls at once each) cap
+# the spending. LiveKit calls go through LiveKit Cloud, not through here.
+__HOST__ {
+	handle_path /pipecat/* {
+		reverse_proxy 127.0.0.1:7860
+	}
+	handle_path /s2s/* {
+		reverse_proxy 127.0.0.1:7861
+	}
+	# Pipecat's own page, still at /client/, with its Metrics tab.
+	@pipecat path /client /client/* /start /sessions/* /api/*
+	handle @pipecat {
+		reverse_proxy 127.0.0.1:7860
+	}
+	handle {
+		reverse_proxy 127.0.0.1:7870
+	}
+}
