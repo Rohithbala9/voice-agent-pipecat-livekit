@@ -22,6 +22,8 @@ Wait from the caller's last word to the agent's first word, on a US server with 
 Most of the wait is turn detection. With 20 clips per setup, gaps under about
 100 ms could be chance. The test used the flight-booking prompt.
 
+Times per step, every setting with its reason, and how it was measured: [RESULTS.md](RESULTS.md).
+
 ## Where to look
 
 | File | What it holds |
