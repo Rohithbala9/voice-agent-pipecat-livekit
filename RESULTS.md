@@ -50,6 +50,7 @@ Both platforms share these values unless the row names one.
 | Flux early start | 0.3 confidence | Against 0.5, the median wait was 360 ms shorter with no new cut-offs; 4 more drafts thrown away |
 | Flux turn over | 0.7 confidence | 0.5 is about 230 ms faster but doubled cut-offs, from 2 to 4 in 40 clips. 0.6 gained nothing on 23 Dec: median wait 1,412 ms against 1,414 ms, slowest 5% 2,027 ms against 1,839 ms, no cut-offs at either, 20 clips each |
 | Flux timeout | 5 s | Longest silence allowed when Flux stays unsure |
+| LiveKit silence length | 0.55 s, the default | How long the caller must be quiet before the detector's answer is used. 0.3 s ended turns sooner, but replies came no faster; see the silence test below |
 | LiveKit `min_delay` | 0 s | The detector already waits; the 0.5 s default would add to it |
 | Reply held until turn over | As text, not audio | A wasted draft then costs no voice request |
 | LLM | Claude Haiku 5.5, effort low, thinking off, 1,024-token cap | Followed the booking rules in 21 of 21 replies, on the same conversations the prompt was tuned on; no daily cap |
@@ -67,7 +68,8 @@ Both platforms share these values unless the row names one.
 - **Clock:** from the caller’s last word to the agent’s first word, both read off the call recording. Many vendors start at turn over instead, which leaves out turn detection.
 - **Test:** 20 downloaded US-accent clips, one run per setup, on 22 Dec 2026, with a flight-booking prompt. Early start was 0.3 and turn over 0.7.
 - **Repeat run:** Pipecat with Flux and Haiku was run again on 23 Dec 2026 with the same clips and settings. The median wait held, at 1,400 ms then 1,414 ms, but the median from turn over to first word went from 252 to 462 ms. The tables show the first run.
-- **Nothing hidden:** no call failed, no slow reply was dropped, and no filler sounds were used. The one cut-off call has no wait to time, so that row covers 19 calls.
+- **LiveKit silence test:** 0.3 s was run on 23 Dec 2026 with the same 20 clips and compared with the 0.55 s run of 22 Dec. With Haiku, the median turn over fell from 735 to 544 ms, but the median wait was 1,281 ms against 1,227 ms and the slowest 5% 2,442 ms against 1,740 ms, because the LLM wasn’t ready sooner. The agent cut in on 1 of 20 in both runs. With Qwen at 0.3 s it cut in on 3 of 20. That run is incomplete: 8 clips got no reply because of Groq's request limit, and the 9 replies timed had a median of 775 ms.
+- **Nothing hidden:** in the comparison, no call failed, no slow reply was dropped, and no filler sounds were used. The one cut-off call has no wait to time, so that row covers 19 calls.
 - **Small sample:** gaps under about 100 ms could be chance.
 - **Not covered:** the clips are read-aloud sentences played on the server. Real calls have more pauses, and add an estimated 50–200 ms to reach the caller’s ear.
 - **Settings tests:** apart from the LiveKit detector’s, the gains quoted under Configuration come from separate, earlier tests, some run from India. The early-start test used an older clock that read too low, so only its difference counts.
