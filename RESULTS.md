@@ -6,7 +6,7 @@
 
 **The median wait is 1.23 s on LiveKit and 1.40 s on Pipecat, from the caller’s last word to the agent’s first word.** Both use the default LLM, Claude Haiku 5.5; LiveKit uses its own turn detector and Pipecat uses Deepgram Flux. Speech-to-speech has the lowest median, 1.19 s.
 
-Most of the wait is turn detection: being sure the caller has finished. On Pipecat with Haiku that takes about 0.94 s, and the first word follows about 0.25 s later.
+Most of the wait is turn detection: being sure the caller has finished. On Pipecat with Haiku that takes about 0.94 s, and the first word follows 0.25 to 0.46 s later, across two runs.
 
 **Platform pick: LiveKit.** With the same turn detector and LLM, the two platforms’ medians are 9 ms apart, so speed doesn’t decide it. LiveKit comes with the phone, media and call-dispatch parts ready-made. Pipecat suits an unusual call flow, because every step can be replaced.
 
@@ -66,6 +66,7 @@ Both platforms share these values unless the row names one.
 
 - **Clock:** from the caller’s last word to the agent’s first word, both read off the call recording. Many vendors start at turn over instead, which leaves out turn detection.
 - **Test:** 20 downloaded US-accent clips, one run per setup, on 22 Dec 2026, with a flight-booking prompt. Early start was 0.3 and turn over 0.7.
+- **Repeat run:** Pipecat with Flux and Haiku was run again on 23 Dec 2026 with the same clips and settings. The median wait held, at 1,400 ms then 1,414 ms, but the median from turn over to first word went from 252 to 462 ms. The tables show the first run.
 - **Nothing hidden:** no call failed, no slow reply was dropped, and no filler sounds were used. The one cut-off call has no wait to time, so that row covers 19 calls.
 - **Small sample:** gaps under about 100 ms could be chance.
 - **Not covered:** the clips are read-aloud sentences played on the server. Real calls have more pauses, and add an estimated 50–200 ms to reach the caller’s ear.
