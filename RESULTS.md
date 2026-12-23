@@ -48,7 +48,7 @@ Both platforms share these values unless the row names one.
 | Turn detection, Pipecat | Deepgram Flux (`flux-general-en`) | Judges words as well as sound, and signals early so the LLM can start |
 | Turn detection, LiveKit | LiveKit’s audio detector v1 with Deepgram Nova-3; Flux as a switch | 207 ms faster than Flux at the median clip, at the cost of 1 cut-off in 20 |
 | Flux early start | 0.3 confidence | Against 0.5, the median wait was 360 ms shorter with no new cut-offs; 4 more drafts thrown away |
-| Flux turn over | 0.7 confidence | 0.5 is about 230 ms faster but doubled cut-offs, from 2 to 4 in 40 clips |
+| Flux turn over | 0.7 confidence | 0.5 is about 230 ms faster but doubled cut-offs, from 2 to 4 in 40 clips. 0.6 gained nothing on 23 Dec: median wait 1,412 ms against 1,414 ms, slowest 5% 2,027 ms against 1,839 ms, no cut-offs at either, 20 clips each |
 | Flux timeout | 5 s | Longest silence allowed when Flux stays unsure |
 | LiveKit `min_delay` | 0 s | The detector already waits; the 0.5 s default would add to it |
 | Reply held until turn over | As text, not audio | A wasted draft then costs no voice request |
